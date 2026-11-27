@@ -356,15 +356,18 @@ final class UiDriver {
 
     /** The address of the disassembly row highlighted as the PC, if one is on screen. */
     Optional<Long> highlightedPcRow() throws Exception {
-        return get(() -> {
-            for (Node n : disassembly().lookupAll(".table-row-cell")) {
-                if (n instanceof TableRow<?> r && r.getPseudoClassStates().contains(PC)
-                        && r.getItem() instanceof Instruction i) {
-                    return Optional.of(i.address());
-                }
+        return get(this::highlightedPcRowNow);
+    }
+
+    /** Same, on the FX thread (inside await conditions). */
+    Optional<Long> highlightedPcRowNow() {
+        for (Node n : disassembly().lookupAll(".table-row-cell")) {
+            if (n instanceof TableRow<?> r && r.isVisible() && r.getPseudoClassStates().contains(PC)
+                    && r.getItem() instanceof Instruction i) {
+                return Optional.of(i.address());
             }
-            return Optional.empty();
-        });
+        }
+        return Optional.empty();
     }
 
     String statusBar() throws Exception {

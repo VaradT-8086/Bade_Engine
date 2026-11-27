@@ -90,4 +90,66 @@ class DemoSliceTest {
         ui.screenshot("A-main");
         assertEquals(SessionState.IDLE, ui.get(() -> ui.state.session.get()));
     }
+
+    // ------------------------------------------------------------------ Checkpoint B
+
+    /** Waits for the next stop after an action, and checks the PC row is highlighted. */
+    long stopAfter(String button) throws Exception {
+        int before = ui.get(() -> ui.state.stopCount.get());
+        ui.press(button);
+        ui.await("stop after " + button, () -> ui.state.stopCount.get() > before
+                && ui.state.session.get() == SessionState.STOPPED);
+        long pc = ui.get(() -> ui.state.pc.get());
+        assertEquals(pc, (long) ui.get(() -> ui.state.currentAddress.get()), "the view follows the PC");
+        ui.await("PC row highlighted", () -> ui.highlightedPcRowNow().equals(java.util.Optional.of(pc)));
+        return pc;
+    }
+
+    @Test
+    @Order(2)
+    void checkpointB_breakpointRunAndStep() throws Exception {
+        ui.open(Samples.path("factorial"));
+        ElfBinary b = ui.get(() -> ui.state.binary.get());
+        long factorial = b.symbolByName("factorial").orElseThrow().address();
+        ui.clickFunction("factorial");
+        ui.await("factorial shown", () -> !ui.disassembly().getItems().isEmpty()
+                && ui.disassembly().getItems().get(0).address() == factorial);
+        ui.clickGutter(factorial);
+        ui.await("breakpoint set", () -> ui.controller.hasBreakpointAt(factorial));
+
+        long pc = stopAfter("Run");
+        assertEquals(factorial, pc);
+        assertEquals("Restart", ui.get(() -> ui.button("Restart").getText()));
+        assertFalse(ui.get(() -> ui.state.registers.isEmpty()));
+        assertTrue(ui.get(() -> ui.state.registers.stream().anyMatch(r -> r.name().equals("rip"))));
+        assertEquals(List.of("factorial", "main"), ui.get(() -> ui.state.frames.stream()
+                .map(f -> f.function()).toList()));
+        String status = ui.statusBar();
+        assertTrue(status.contains("Paused") && status.contains("factorial.c:4"), status);
+        assertTrue(status.contains("Runtime 0x5555"), status);
+        ui.screenshot("B-breakpoint-hit");
+
+        long p1 = stopAfter("Step Over");
+        assertNotEquals(pc, p1);
+        long p2 = stopAfter("Step Instr");
+        assertNotEquals(p1, p2);
+        // Step Into until the recursive call enters factorial again: the stack grows.
+        int depth = ui.get(() -> ui.state.frames.size());
+        for (int i = 0; i < 20 && ui.get(() -> ui.state.frames.size()) <= depth; i++) {
+            stopAfter("Step Into");
+        }
+        assertEquals(depth + 1, (int) ui.get(() -> ui.state.frames.size()), "stepped into the recursion");
+        assertEquals("factorial", ui.get(() -> ui.state.currentResolved.get().function()));
+        ui.screenshot("B-stepped-into-recursion");
+
+        stopAfter("Continue");   // the breakpoint again, one level deeper
+        assertEquals(factorial, (long) ui.get(() -> ui.state.pc.get()));
+        assertTrue(ui.get(() -> ui.state.frames.size()) >= depth + 2);
+        assertTrue(ui.get(() -> ui.state.registers.stream().anyMatch(r -> r.changed())),
+                "changed registers are marked");
+        ui.screenshot("B-deeper");
+
+        ui.press("Stop");
+        ui.awaitSession(SessionState.EXITED);
+    }
 }
