@@ -339,6 +339,14 @@ final class UiDriver {
 
     /** Clicks the breakpoint gutter of the row showing this address (it must be on screen). */
     void clickGutter(long address) throws Exception {
+        fx(() -> {   // scroll it into view first, as a user would
+            TableView<Instruction> t = disassembly();
+            for (int i = 0; i < t.getItems().size(); i++) {
+                if (t.getItems().get(i).address() == address && gutterCell(address).isEmpty()) {
+                    t.scrollTo(Math.max(0, i - 2));
+                }
+            }
+        });
         await("gutter row for 0x" + Long.toHexString(address), () -> gutterCell(address).isPresent());
         fx(() -> gutterCell(address).orElseThrow().fireEvent(click()));
     }

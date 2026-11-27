@@ -201,4 +201,63 @@ class DemoSliceTest {
         ui.press("Stop");
         ui.awaitSession(SessionState.EXITED);
     }
+
+    // ------------------------------------------------------------------ Checkpoint D
+
+    @Test
+    @Order(4)
+    void checkpointD_nonPieAndHandWrittenAssembly() throws Exception {
+        // factorial_nopie: static and runtime addresses are the same
+        ui.open(Samples.path("factorial_nopie"));
+        ElfBinary b = ui.get(() -> ui.state.binary.get());
+        assertTrue(ui.tabText("Header").contains("EXEC (executable)"));
+        long factorial = b.symbolByName("factorial").orElseThrow().address();
+        long main = b.symbolByName("main").orElseThrow().address();
+        assertTrue(factorial >= 0x400000, "non-PIE link address");
+        ui.clickFunction("factorial");
+        ui.await("factorial shown", () -> !ui.disassembly().getItems().isEmpty()
+                && ui.disassembly().getItems().get(0).address() == factorial);
+        ui.clickGutter(factorial);
+        long pc = stopAfter("Run");
+        assertEquals(factorial, pc);
+        assertEquals(0L, (long) ui.get(() -> ui.state.loadBase.get()));
+        String status = ui.statusBar();
+        assertTrue(status.contains(String.format("VA 0x%x", factorial)) && status.contains(String.format("Runtime 0x%x", factorial)),
+                status);
+        long rip = ui.get(() -> ui.state.registers.stream().filter(r -> r.name().equals("rip")).findFirst().orElseThrow().value());
+        assertEquals(factorial, rip, "rip is the static address");
+        long caller = ui.get(() -> ui.state.frames.get(1).staticAddress());
+        assertEquals("main", ui.get(() -> b.symbolAt(caller).orElseThrow().name()));
+        assertTrue(caller > main && caller < main + 0x40);
+        stopAfter("Step Over");
+        ui.screenshot("D-nopie");
+        ui.clickGutter(factorial);   // remove it (the PC row is on screen)
+        ui.await("breakpoint removed", () -> !ui.controller.hasBreakpointAt(factorial));
+        ui.press("Continue");
+        ui.awaitSession(SessionState.EXITED);
+        assertTrue(ui.get(() -> ui.state.output.text()).contains("factorial(6) = 720"));
+
+        // asm_hello: no libc, no main; starts at _start
+        ui.open(Samples.path("asm_hello"));
+        ElfBinary asm = ui.get(() -> ui.state.binary.get());
+        long start = asm.header().entry();
+        assertEquals(start, asm.symbolByName("_start").orElseThrow().address());
+        assertEquals(start, (long) ui.get(() -> ui.state.currentAddress.get()), "opens at the entry point");
+        ui.await("_start shown", () -> ui.titleNow().startsWith("_start"));
+        assertEquals(List.of("mov", "mov", "lea", "mov", "syscall", "mov", "xor", "syscall"),
+                ui.disassemblyColumn("Mnemonic"));
+        ui.clickGutter(start);
+        assertEquals(start, stopAfter("Run"));
+        assertEquals(0L, (long) ui.get(() -> ui.state.loadBase.get()));
+        List<Long> addrs = ui.get(() -> ui.disassembly().getItems().stream().map(x -> x.address()).toList());
+        for (int i = 1; i <= 4; i++) {
+            assertEquals(addrs.get(i), (Long) stopAfter("Step Instr"), "instruction " + i);
+        }
+        stopAfter("Step Instr");   // over the write syscall
+        ui.await("program output", () -> ui.state.output.text().contains("Hello from assembly"));
+        ui.screenshot("D-asm");
+        ui.press("Continue");
+        ui.awaitSession(SessionState.EXITED);
+        assertTrue(ui.get(() -> ui.state.output.text()).contains("[Program exited with code 0]"));
+    }
 }
