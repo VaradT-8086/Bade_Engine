@@ -1,0 +1,57 @@
+.mono, .mono .table-cell, .mono .list-cell, .mono .text-area .text {
+    -fx-font-family: "Monospaced";
+}
+.table-row-cell:pc {
+    -fx-background-color: #ffe08a;
+}
+.table-row-cell:pc:selected {
+    -fx-background-color: #f2c14e;
+}
+.table-row-cell:pc .table-cell,
+.table-row-cell:pc:selected .table-cell {
+    -fx-text-fill: black;
+}
+.table-row-cell:bp .gutter {
+    -fx-text-fill: #d32f2f;
+}
+.gutter {
+    -fx-alignment: center;
+    -fx-font-size: 14px;
+    -fx-cursor: hand;
+}
+.table-row-cell:changed .table-cell {
+    -fx-text-fill: #c62828;
+    -fx-font-weight: bold;
+}
+.table-row-cell:changed:selected .table-cell {
+    -fx-text-fill: white;
+}
+.list-cell:current-line {
+    -fx-background-color: #ffe08a;
+    -fx-text-fill: black;
+}
+.list-cell:outside {
+    -fx-text-fill: gray;
+}
+.status-bar {
+    -fx-padding: 3 6 3 6;
+    -fx-spacing: 14;
+    -fx-border-color: derive(-fx-base, -20%) transparent transparent transparent;
+}
+.view-title {
+    -fx-font-weight: bold;
+    -fx-padding: 4 6 4 6;
+}
+.message {
+    -fx-text-fill: #666666;
+    -fx-padding: 16;
+    -fx-wrap-text: true;
+}
+.crash-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #b71c1c;
+}
+.notice {
+    -fx-text-fill: #8a5a00;
+}

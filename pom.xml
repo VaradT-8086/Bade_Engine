@@ -18,6 +18,10 @@
         <main.class>edu.mitwpu.bade.app.Launcher</main.class>
         <!-- Unit tests only by default; the integration profile clears this. -->
         <test.excludedGroups>integration</test.excludedGroups>
+        <!-- mvn javafx:run -Dbade.stubs=true runs the UI with stub modules -->
+        <bade.stubs>false</bade.stubs>
+        <!-- mvn javafx:run -Dbade.capstone=off forces the objdump fallback -->
+        <bade.capstone>on</bade.capstone>
     </properties>
 
     <dependencies>
@@ -61,6 +65,10 @@
                 <version>0.0.8</version>
                 <configuration>
                     <mainClass>${main.class}</mainClass>
+                    <options>
+                        <option>-Dbade.stubs=${bade.stubs}</option>
+                        <option>-Dbade.capstone=${bade.capstone}</option>
+                    </options>
                 </configuration>
             </plugin>
             <plugin>

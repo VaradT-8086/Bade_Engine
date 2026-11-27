@@ -593,6 +593,34 @@ public final class GdbMiDebugger implements DebuggerAdapter {
         return lastBacktraceTruncated;
     }
 
+    /**
+     * The file of the memory mapping that contains a runtime address (from {@code info proc
+     * mappings}), for example a shared library path. Empty if unknown or not stopped.
+     */
+    public Optional<String> mappingAt(long runtimeAddress) {
+        if (state != DebugState.STOPPED || isReaderThread()) {
+            return Optional.empty();
+        }
+        try {
+            String text = capture("-interpreter-exec console \"info proc mappings\"");
+            for (String line : text.split("\n")) {
+                Matcher m = MAPPING.matcher(line);
+                if (!m.find()) {
+                    continue;
+                }
+                long start = Long.parseUnsignedLong(m.group(1).substring(2), 16);
+                long end = Long.parseUnsignedLong(m.group(2).substring(2), 16);
+                if (Long.compareUnsigned(runtimeAddress, start) >= 0 && Long.compareUnsigned(runtimeAddress, end) < 0) {
+                    String name = m.group(5).trim();
+                    return Optional.of(name.isEmpty() ? "[anonymous mapping]" : name);
+                }
+            }
+        } catch (DebuggerException | RuntimeException e) {
+            LOG.log(Level.FINE, "Could not read the memory mappings", e);
+        }
+        return Optional.empty();
+    }
+
     @Override
     public OptionalLong loadBase() {
         if (needLoadBase && state == DebugState.STOPPED && !isReaderThread()) {
