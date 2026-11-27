@@ -579,11 +579,11 @@ public final class AppController {
             d.run();
             return d;
         }, d -> {
-            if (generation.get() == gen && state.session.get() == SessionState.STARTING) {
+            // RUNNING comes from the adapter's Running event; stops and exits from their own events.
+            // Only an adapter that is still idle after run() (nothing happened) is reflected here.
+            if (generation.get() == gen && state.session.get() == SessionState.STARTING
+                    && d.state() != DebugState.RUNNING && d.state() != DebugState.STOPPED) {
                 state.session.set(SessionState.of(d.state()));
-                if (state.session.get() == SessionState.RUNNING) {
-                    state.status.set("Running");
-                }
             }
         }, e -> {
             refreshSession();
@@ -622,13 +622,18 @@ public final class AppController {
             return;
         }
         long gen = generation.incrementAndGet();
-        state.session.set(SessionState.RUNNING);
-        state.status.set("Running");
+        // Busy until the adapter reports Running (or the command fails), so nothing else is clicked.
+        state.session.set(SessionState.STARTING);
         bg.submit(what, () -> {
             action.run(d);
             return null;
-        }, x -> { }, e -> {
-            if (generation.get() == gen) {
+        }, x -> {
+            if (generation.get() == gen && state.session.get() == SessionState.STARTING
+                    && d.state() != DebugState.RUNNING) {
+                refreshSession();   // the command returned but the program did not resume
+            }
+        }, e -> {
+            if (generation.get() == gen || state.session.get() == SessionState.STARTING) {
                 refreshSession();
             }
             reportError("Cannot " + what, e);
@@ -732,6 +737,7 @@ public final class AppController {
             ui.execute(() -> {
                 if (source == debugger && state.session.get() != SessionState.DEAD) {
                     state.session.set(SessionState.RUNNING);
+                    state.status.set("Running");
                 }
             });
         } else if (event instanceof DebugEvent.Exited x) {

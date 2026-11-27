@@ -2,6 +2,9 @@ package edu.mitwpu.bade.debug;
 
 import org.junit.jupiter.api.Test;
 
+import edu.mitwpu.bade.arch.x86.X86_64Backend;
+
+import java.time.Duration;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -44,5 +47,27 @@ class GdbMiHelpersTest {
         assertTrue(GdbMiDebugger.parseHex("<unavailable>").isEmpty());
         assertTrue(GdbMiDebugger.parseHex("0x").isEmpty());
         assertTrue(GdbMiDebugger.parseHex("0x1ffffffffffffffff").isEmpty());
+    }
+
+    @Test
+    void runningRecordsEmitOneRunningEventPerResume() {
+        EventRecorder events = new EventRecorder();
+        GdbMiDebugger d = new GdbMiDebugger(new X86_64Backend());
+        try {
+            d.addListener(events);
+            d.handleLine("*running,thread-id=\"all\"");
+            d.handleLine("*running,thread-id=\"2\"");
+            assertEquals(DebugState.RUNNING, d.state());
+            d.handleLine("*stopped,reason=\"end-stepping-range\",frame={addr=\"0x1139\"},thread-id=\"1\"");
+            events.await(DebugEvent.Stopped.class, Duration.ofSeconds(5));
+            d.handleLine("*running,thread-id=\"all\"");
+            d.handleLine("*stopped,reason=\"exited-normally\"");
+            events.await(DebugEvent.Exited.class, Duration.ofSeconds(5));
+            List<Class<?>> kinds = events.events().stream().<Class<?>>map(Object::getClass).toList();
+            assertEquals(List.of(DebugEvent.Running.class, DebugEvent.Stopped.class,
+                    DebugEvent.Running.class, DebugEvent.Exited.class), kinds);
+        } finally {
+            d.close();
+        }
     }
 }

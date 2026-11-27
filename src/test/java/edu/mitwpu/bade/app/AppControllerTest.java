@@ -44,6 +44,24 @@ class AppControllerTest {
         @Override public void shutdown() { }
     }
 
+    /** Queues jobs until {@link #runAll} is called, to observe the state while work is in flight. */
+    static final class DeferredBackground implements Background {
+        final java.util.ArrayDeque<Runnable> jobs = new java.util.ArrayDeque<>();
+
+        @Override
+        public <T> void submit(String name, Callable<T> work, Consumer<? super T> ok, Consumer<Throwable> fail) {
+            jobs.add(() -> new SyncBackground().submit(name, work, ok, fail));
+        }
+
+        void runAll() {
+            while (!jobs.isEmpty()) {
+                jobs.poll().run();
+            }
+        }
+
+        @Override public void shutdown() { }
+    }
+
     record Shown(String title, String message) {}
 
     AppState state;
@@ -74,9 +92,21 @@ class AppControllerTest {
                     return d;
                 },
                 () -> gdbProblem, "test");
+        this.modules = modules;
         c = new AppController(state, modules, Runnable::run, new SyncBackground(),
                 (t, m, e) -> errors.add(new Shown(t, m)));
         c.checkDebugger();
+    }
+
+    Modules modules;
+
+    /** Replaces the controller with one whose background jobs wait for {@link DeferredBackground#runAll}. */
+    DeferredBackground deferred() {
+        DeferredBackground bg = new DeferredBackground();
+        c = new AppController(state, modules, Runnable::run, bg, (t, m, e) -> errors.add(new Shown(t, m)));
+        c.checkDebugger();
+        bg.runAll();
+        return bg;
     }
 
     RecordingDebugger dbg() {
@@ -284,6 +314,42 @@ class AppControllerTest {
         assertEquals(before, dbg().calls.size(), "no command reached the debugger: " + dbg().calls);
         assertEquals(SessionState.EXITED, state.session.get());
         assertTrue(errors.isEmpty(), errors.toString());
+    }
+
+    @Test
+    void sessionBecomesRunningOnlyFromTheRunningEvent() {
+        DeferredBackground bg = deferred();
+        open();
+        bg.runAll();
+        c.runOrRestart();
+        assertEquals(SessionState.STARTING, state.session.get());
+        bg.runAll();
+        assertEquals(SessionState.STOPPED, state.session.get());
+
+        c.stepOver();
+        assertEquals(SessionState.STARTING, state.session.get(), "busy, but not marked running by the controller");
+        dbg().inject(new DebugEvent.Running());
+        assertEquals(SessionState.RUNNING, state.session.get());
+        assertEquals("Running", state.status.get());
+        bg.runAll();   // the step itself: Running, then Stopped from the stub
+        assertEquals(SessionState.STOPPED, state.session.get());
+        assertTrue(errors.isEmpty(), errors.toString());
+    }
+
+    @Test
+    void failedResumeReturnsToPaused() {
+        DeferredBackground bg = deferred();
+        open();
+        bg.runAll();
+        c.runOrRestart();
+        bg.runAll();
+        dbg().stub.close();   // the next command fails
+        c.cont();
+        assertEquals(SessionState.STARTING, state.session.get());
+        bg.runAll();
+        assertNotEquals(SessionState.STARTING, state.session.get());
+        assertNotEquals(SessionState.RUNNING, state.session.get());
+        assertFalse(errors.isEmpty());
     }
 
     @Test

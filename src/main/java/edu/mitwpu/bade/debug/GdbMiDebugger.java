@@ -117,6 +117,8 @@ public final class GdbMiDebugger implements DebuggerAdapter {
     private volatile long inferiorPid = -1;
     private volatile boolean interruptRequested;
     private volatile boolean exitReported;
+    /** A Running event was emitted since the last stop or exit (GDB may send one *running per thread). */
+    private volatile boolean runningReported;
     private volatile boolean needLoadBase;
     private volatile OptionalLong loadBase = OptionalLong.empty();
     private volatile boolean ptraceReported;
@@ -384,6 +386,7 @@ public final class GdbMiDebugger implements DebuggerAdapter {
             throw new DebuggerException(PERMISSION_DENIED);
         }
         exitReported = false;
+        runningReported = false;
         interruptRequested = false;
         needLoadBase = true;
         loadBase = OptionalLong.empty();
@@ -927,7 +930,7 @@ public final class GdbMiDebugger implements DebuggerAdapter {
 
     private void onAsync(MiRecord.Async a) {
         switch (a.asyncClass()) {
-            case "running" -> setState(DebugState.RUNNING);
+            case "running" -> onRunning();
             case "stopped" -> onStopped(a.results());
             case "thread-group-started" -> a.results().string("pid").ifPresent(p -> {
                 try {
@@ -937,6 +940,15 @@ public final class GdbMiDebugger implements DebuggerAdapter {
                 }
             });
             default -> { }
+        }
+    }
+
+    /** {@code *running}: one {@link DebugEvent.Running} per resume, however many threads GDB reports. */
+    private void onRunning() {
+        setState(DebugState.RUNNING);
+        if (!runningReported) {
+            runningReported = true;
+            emit(new DebugEvent.Running());
         }
     }
 
@@ -955,6 +967,7 @@ public final class GdbMiDebugger implements DebuggerAdapter {
                 long pc = parseHex(frame.string("addr").orElse("")).orElse(0);
                 StopReason why = stopReason(reason, signal);
                 interruptRequested = false;
+                runningReported = false;
                 setState(DebugState.STOPPED);
                 DebugEvent.Stopped ev = new DebugEvent.Stopped(why, pc, signal, source(frame));
                 emit(ev, true);
@@ -984,6 +997,7 @@ public final class GdbMiDebugger implements DebuggerAdapter {
             exitReported = true;
         }
         interruptRequested = false;
+        runningReported = false;
         setState(DebugState.EXITED);
         emit(new DebugEvent.Exited(code));
     }

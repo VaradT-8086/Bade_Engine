@@ -226,11 +226,13 @@ class GdbMiDebuggerIntegrationTest {
         GdbMiDebugger d = started("factorial");
         d.insertBreakpoint("factorial");
         d.run();
+        events.await(DebugEvent.Running.class, T);
         DebugEvent.Stopped b1 = events.await(DebugEvent.Stopped.class, T);
         assertEquals(StopReason.BREAKPOINT, b1.reason());
         assertEquals(5, b1.source().orElseThrow().line());
 
         d.stepOver();
+        events.await(DebugEvent.Running.class, T);
         DebugEvent.Stopped s1 = events.await(DebugEvent.Stopped.class, T);
         assertEquals(StopReason.STEP, s1.reason());
         assertNotEquals(5, s1.source().orElseThrow().line());

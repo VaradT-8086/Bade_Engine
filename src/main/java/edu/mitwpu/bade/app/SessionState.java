@@ -8,7 +8,7 @@ public enum SessionState {
     NO_BINARY("No file"),
     /** A binary is open and not running (the debugger may not have been started yet). */
     IDLE("Not running"),
-    /** Starting the debugger or the program. */
+    /** Starting the debugger or the program, or waiting for GDB to resume it (until the Running event). */
     STARTING("Starting"),
     RUNNING("Running"),
     STOPPED("Paused"),
