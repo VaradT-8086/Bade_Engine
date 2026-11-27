@@ -35,16 +35,30 @@ class DemoSliceTest {
         ui = UiDriver.start();
     }
 
+    /** The window opens on the real desktop; undo any resizing or minimizing by the window manager. */
+    @org.junit.jupiter.api.BeforeEach
+    void restoreWindow() throws Exception {
+        ui.fx(() -> {
+            ui.stage.setIconified(false);
+            ui.stage.setMaximized(false);
+            ui.stage.setWidth(1400);
+            ui.stage.setHeight(860);
+            ui.stage.toFront();
+        });
+        Thread.sleep(200);
+    }
+
     @AfterAll
     void stopApp() throws Exception {
         if (ui != null) {
             ui.stop();
         }
         Thread.sleep(500);
-        Process p = new ProcessBuilder("pgrep", "-f", "gdb --interpreter").start();
-        String left = new String(p.getInputStream().readAllBytes()).trim();
-        p.waitFor();
-        assertEquals("", left, "a gdb process outlived the app");
+        List<String> left = ProcessHandle.allProcesses()
+                .filter(h -> h.info().command().map(c -> c.endsWith("/gdb")).orElse(false))
+                .filter(h -> h.info().arguments().map(x -> String.join(" ", x).contains("--interpreter=mi")).orElse(false))
+                .map(h -> h.pid() + " " + h.info().commandLine().orElse("")).toList();
+        assertEquals(List.of(), left, "a gdb process outlived the app");
     }
 
     // ------------------------------------------------------------------ Checkpoint A
@@ -259,5 +273,90 @@ class DemoSliceTest {
         ui.press("Continue");
         ui.awaitSession(SessionState.EXITED);
         assertTrue(ui.get(() -> ui.state.output.text()).contains("[Program exited with code 0]"));
+    }
+
+    // ------------------------------------------------------------------ the demo script, twice
+
+    @Test
+    @Order(5)
+    void demoScriptRunsTwiceWithoutRestartingTheApp() throws Exception {
+        for (int round = 1; round <= 2; round++) {
+            demoScript(round);
+        }
+        assertTrue(ui.uncaught.isEmpty(), ui.uncaught.toString());
+    }
+
+    private void demoScript(int round) throws Exception {
+        String r = "demo" + round + "-";
+
+        // 2. Open factorial: header, sections, functions; click factorial
+        ui.open(Samples.path("factorial"));
+        ElfBinary b = ui.get(() -> ui.state.binary.get());
+        ui.selectTab("Header");
+        String header = ui.tabText("Header");
+        assertTrue(header.contains("x86-64") && header.contains("position-independent")
+                && header.contains(String.format("0x%x", b.header().entry())), header);
+        ui.selectTab("Sections");
+        assertTrue(ui.get(() -> UiDriver.all((javafx.scene.Parent) ui.tab("Sections").getContent()).stream()
+                .anyMatch(n -> n instanceof javafx.scene.control.TableView<?> t && t.getItems().size() == b.sections().size())));
+        long factorial = b.symbolByName("factorial").orElseThrow().address();
+        ui.clickFunction("factorial");
+        ui.await("factorial shown", () -> !ui.disassembly().getItems().isEmpty()
+                && ui.disassembly().getItems().get(0).address() == factorial);
+        ui.screenshot(r + "1-open");
+
+        // 3. Breakpoint on factorial, Run; step a few times: the stack grows with each recursion
+        ui.clickGutter(factorial);
+        assertEquals(factorial, stopAfter(ui.get(() -> ui.button("Run") != null) ? "Run" : "Restart"));
+        int depth = ui.get(() -> ui.state.frames.size());
+        stopAfter("Step Over");
+        for (int i = 0; i < 20 && ui.get(() -> ui.state.frames.size()) <= depth; i++) {
+            stopAfter("Step Into");
+        }
+        assertEquals(depth + 1, (int) ui.get(() -> ui.state.frames.size()));
+        stopAfter("Continue");
+        assertEquals(depth + 2, (int) ui.get(() -> ui.state.frames.size()));
+        ui.screenshot(r + "2-stack");
+
+        // 4. Continue to exit: exit code and program output
+        ui.clickGutter(factorial);
+        ui.await("breakpoint removed", () -> !ui.controller.hasBreakpointAt(factorial));
+        ui.press("Continue");
+        ui.awaitSession(SessionState.EXITED);
+        assertEquals("Output", ui.selectedTab("Crash"));
+        String out = ui.get(() -> ui.state.output.text());
+        assertTrue(out.contains("factorial(6) = 720") && out.contains("[Program exited with code 0]"), out);
+        assertTrue(ui.statusBar().contains("Program exited with code 0"), ui.statusBar());
+        assertTrue(ui.get(() -> ui.state.registers.isEmpty() && ui.state.frames.isEmpty()), "no stale registers after exit");
+        ui.screenshot(r + "3-exited");
+
+        // 5. Open crash_null, Run: the Crash tab
+        ui.open(Samples.path("crash_null"));
+        ui.press("Run");
+        ui.await("crash", () -> ui.state.crash.get() != null);
+        assertEquals("Crash", ui.selectedTab("Crash"));
+        String crash = ui.tabText("Crash");
+        assertTrue(crash.contains("SIGSEGV") && crash.contains("crash_null.c:5"), crash);
+        ui.screenshot(r + "4-crash");
+
+        // 6. Open infinite_loop (confirm stopping the crashed session), Run, Pause
+        ui.open(Samples.path("infinite_loop"));
+        ui.press("Run");
+        ui.awaitSession(SessionState.RUNNING);
+        Thread.sleep(400);
+        ui.press("Pause");
+        ui.await("paused", () -> ui.state.session.get() == SessionState.STOPPED, 3);
+        ui.screenshot(r + "5-paused");
+
+        // 7. Open a text file: friendly error, the previous file stays open
+        java.nio.file.Path text = Samples.path("infinite_loop").getParent().getParent().resolve("factorial.c");
+        ui.fxLater(() -> ui.window.openChosen(text));
+        String confirm = ui.answerDialog(r + "6-confirm", javafx.scene.control.ButtonType.YES);
+        assertTrue(confirm.contains("Stop the current debug session?"), confirm);
+        String error = ui.answerDialog(r + "7-error", javafx.scene.control.ButtonType.OK);
+        assertTrue(error.contains("Cannot open file") && error.contains("Not an ELF file"), error);
+        assertEquals("infinite_loop", ui.get(() -> ui.state.binary.get().path().getFileName().toString()));
+        ui.await("usable again", () -> !ui.state.loading.get() && ui.state.session.get() == SessionState.IDLE);
+        assertTrue(ui.enabled("Run") && ui.enabled("Open"));
     }
 }

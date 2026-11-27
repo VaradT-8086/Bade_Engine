@@ -805,6 +805,8 @@ public final class AppController {
                 state.pc.set(null);
                 state.pcMapping.set(null);
                 state.frames.clear();
+                state.registers.clear();   // no process: last stop's values would be stale
+                previousRegisters = Map.of();
                 state.stackTruncated.set(false);
                 if (!quiet) {
                     state.session.set(SessionState.EXITED);

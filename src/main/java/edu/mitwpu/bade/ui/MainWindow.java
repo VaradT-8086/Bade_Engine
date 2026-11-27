@@ -83,6 +83,8 @@ public final class MainWindow {
         stage.titleProperty().bind(Bindings.createStringBinding(() -> state.binary.get() == null ? "BADE"
                 : "BADE - " + state.binary.get().path().getFileName(), state.binary));
         Dialogs.setOwner(stage);
+        stage.setMinWidth(1000);   // below this the toolbar overflows and the panes are unusable
+        stage.setMinHeight(600);
         stage.show();
     }
 

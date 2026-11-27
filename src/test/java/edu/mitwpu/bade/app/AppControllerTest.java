@@ -376,6 +376,18 @@ class AppControllerTest {
     }
 
     @Test
+    void exitClearsRegistersAndStack() {
+        open();
+        c.runOrRestart();
+        assertFalse(state.registers.isEmpty());
+        c.cont();   // the stub runs to exit
+        assertEquals(SessionState.EXITED, state.session.get());
+        assertTrue(state.registers.isEmpty(), "no stale registers");
+        assertTrue(state.frames.isEmpty());
+        assertNull(state.pc.get());
+    }
+
+    @Test
     void pauseIsOnlySentWhileRunning() {
         open();
         c.runOrRestart();

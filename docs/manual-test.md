@@ -31,7 +31,12 @@ Each row lists what to do and what you should see. Tick the box when it passes.
 | 12 | Huge binary | Open `/usr/lib/x86_64-linux-gnu/libLLVM*.so*` (over 100 MB) | The busy indicator spins for a moment; the window stays responsive (you can move it or switch tabs). The Functions list scrolls smoothly and the filter works. Clicking a function disassembles only that function |
 | 13 | Exception in a listener | Not reachable on purpose. To check the handler, temporarily add `state.binary.addListener((o,a,b) -> { throw new RuntimeException("test"); });` to `MainWindow.show()` and open a file | An "Unexpected error" dialog with details; the log has the trace; the app keeps working. Remove the line afterwards |
 
-## Demo slice checks (Phase 7 preview)
+## Demo slice checks (Phase 7)
+
+These checkpoints and the demo script (twice, in one app instance) are automated:
+`make -C samples && mvn verify -Pdemo` opens the real window on your desktop, presses its
+buttons, and saves screenshots to `target/demo-shots/`. Leave the window alone while it runs.
+The list below is for checking by hand.
 
 - [ ] **A.** Open `factorial`. Header: x86-64, PIE yes, entry point. Functions: click `factorial`. Call instructions name their targets (`factorial`).
 - [ ] **B.** Click the gutter on the first `factorial` row (red dot). F5: paused, row highlighted, registers and stack filled. F10, F11, Shift+F11: the highlight follows, changed registers turn red. F8 several times: the stack grows by one `factorial` frame each time.

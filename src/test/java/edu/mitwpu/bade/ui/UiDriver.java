@@ -411,6 +411,10 @@ final class UiDriver {
             Thread.sleep(40);
         }
         String text = dialogText().orElseThrow(() -> new AssertionError("No dialog appeared"));
+        long sized = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (System.nanoTime() < sized && get(() -> dialog().map(d -> d.getScene().getWindow().getWidth() < 260).orElse(false))) {
+            Thread.sleep(40);
+        }
         Thread.sleep(300);   // let it paint
         screenshotDialog(shotName);
         fx(() -> ((Button) dialog().orElseThrow().lookupButton(answer)).fire());
