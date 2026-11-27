@@ -171,6 +171,8 @@ public final class MainWindow {
                 fkey("Step Into", new KeyCodeCombination(KeyCode.F11), state.canStep().not(), controller::stepInto),
                 fkey("Step Instruction", new KeyCodeCombination(KeyCode.F11, KeyCombination.SHIFT_DOWN), state.canStep().not(),
                         controller::stepInstruction),
+                fkey("Step Out", new KeyCodeCombination(KeyCode.F8, KeyCombination.SHIFT_DOWN), state.canStep().not(),
+                        controller::stepOut),
                 fkey("Stop", new KeyCodeCombination(KeyCode.F5, KeyCombination.SHIFT_DOWN), state.canStop().not(), controller::stop),
                 new SeparatorMenuItem(),
                 item("Add Breakpoint...", new KeyCodeCombination(KeyCode.B, KeyCombination.SHORTCUT_DOWN), state.binary.isNull(),
@@ -194,7 +196,7 @@ public final class MainWindow {
         Menu help = new Menu("Help");
         help.getItems().add(item("Keyboard Shortcuts", null, null, e -> Dialogs.info("Keyboard shortcuts",
                 "Ctrl+O  Open\nF5  Run / Restart\nF8  Continue\nF6  Pause\nF10  Step Over\nF11  Step Into\n"
-                        + "Shift+F11  Step Instruction\nShift+F5  Stop\nF9  Toggle breakpoint on the selected instruction\n"
+                        + "Shift+F11  Step Instruction\nShift+F8  Step Out\nShift+F5  Stop\nF9  Toggle breakpoint on the selected instruction\n"
                         + "Ctrl+B  Add breakpoint\nCtrl+G  Go to address\nCtrl+P  Go to PC\nCtrl+D  Toggle bookmark\nCtrl+S  Save session")));
         return new MenuBar(file, debug, go, help);
     }
@@ -287,6 +289,7 @@ public final class MainWindow {
                 button("Step Over", state.canStep().not(), controller::stepOver),
                 button("Step Into", state.canStep().not(), controller::stepInto),
                 button("Step Instr", state.canStep().not(), controller::stepInstruction),
+                button("Step Out", state.canStep().not(), controller::stepOut),
                 button("Stop", state.canStop().not(), controller::stop));
         // Tooltips do not show on disabled buttons, so the reason goes on their container.
         Tooltip why = new Tooltip();
@@ -297,7 +300,7 @@ public final class MainWindow {
             if (state.notRunnableReason.get() != null) {
                 return state.notRunnableReason.get();
             }
-            return "F5 Run/Restart, F8 Continue, F6 Pause, F10 Step Over, F11 Step Into, Shift+F11 Step Instruction, Shift+F5 Stop";
+            return "F5 Run/Restart, F8 Continue, F6 Pause, F10 Step Over, F11 Step Into, Shift+F11 Step Instruction, Shift+F8 Step Out, Shift+F5 Stop";
         }, state.gdbAvailable, state.gdbProblem, state.notRunnableReason));
         Tooltip.install(debugButtons, why);
 

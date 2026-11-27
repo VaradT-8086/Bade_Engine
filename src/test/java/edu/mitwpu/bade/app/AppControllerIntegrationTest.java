@@ -1,6 +1,7 @@
 package edu.mitwpu.bade.app;
 
 import edu.mitwpu.bade.binary.ElfBinary;
+import edu.mitwpu.bade.debug.StepOut;
 import edu.mitwpu.bade.testutil.Samples;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -142,6 +143,49 @@ class AppControllerIntegrationTest {
     @Test
     void nonPieBreakpointStepAndExit() throws Exception {
         breakpointStepAndExit("factorial_nopie", false);
+    }
+
+    @Test
+    void stepOutReturnsToMainAndIsRefusedInMain() throws Exception {
+        ElfBinary b = open("factorial");
+        long factorial = b.symbolByName("factorial").orElseThrow().address();
+        act(() -> c.addBreakpoint("factorial"));
+        act(c::runOrRestart);
+        await("breakpoint", () -> state.session.get() == SessionState.STOPPED && state.pc.get() == factorial);
+        act(() -> c.toggleBreakpoint(factorial));
+        await("breakpoint removed", () -> state.breakpoints.isEmpty());
+
+        act(c::stepOut);
+        await("back in main", () -> state.session.get() == SessionState.STOPPED && state.stopCount.get() == 2);
+        assertEquals("main", onUi(() -> state.currentResolved.get().function()));
+        assertEquals(720L, onUi(() -> state.registers.stream().filter(r -> r.name().equals("rax"))
+                .findFirst().orElseThrow().value()));
+
+        act(c::stepOut);
+        await("refused", () -> StepOut.OUTERMOST.equals(state.status.get()));
+        assertEquals(SessionState.STOPPED, onUi(() -> state.session.get()));
+        assertTrue(errors.isEmpty(), errors.toString());
+        act(c::cont);
+        awaitSession(SessionState.EXITED);
+        assertTrue(onUi(() -> state.output.text()).contains("factorial(6) = 720"));
+    }
+
+    @Test
+    void stepOutOfPutsReturnsToMain() throws Exception {
+        ElfBinary b = open("infinite_loop");
+        act(() -> c.addBreakpoint("puts"));
+        act(c::runOrRestart);
+        awaitSession(SessionState.STOPPED);
+        assertFalse(onUi(() -> state.frames.get(0).insideBinary()), "paused in libc");
+        act(c::stepOut);
+        await("back in main", () -> state.session.get() == SessionState.STOPPED && state.stopCount.get() == 2);
+        assertEquals(b.symbolByName("main").orElseThrow().address(),
+                b.symbolAt(onUi(() -> state.pc.get())).orElseThrow().address());
+        assertEquals("main", onUi(() -> state.frames.get(0).function()));
+        assertTrue(onUi(() -> state.frames.get(0).insideBinary()));
+        assertTrue(errors.isEmpty(), errors.toString());
+        act(c::stop);
+        awaitSession(SessionState.EXITED);
     }
 
     @Test

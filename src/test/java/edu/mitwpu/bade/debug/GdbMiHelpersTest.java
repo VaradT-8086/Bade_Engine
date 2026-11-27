@@ -41,6 +41,13 @@ class GdbMiHelpersTest {
     }
 
     @Test
+    void outermostFrameErrorIsRecognised() {
+        assertTrue(GdbMiDebugger.isOutermostFrameError("\"finish\" not meaningful in the outermost frame."));
+        assertFalse(GdbMiDebugger.isOutermostFrameError("The program is not being run."));
+        assertFalse(GdbMiDebugger.isOutermostFrameError(null));
+    }
+
+    @Test
     void friendlyMessages() {
         assertEquals(GdbMiDebugger.PERMISSION_DENIED,
                 GdbMiDebugger.friendly("During startup program exited with code 126."));

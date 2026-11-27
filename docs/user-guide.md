@@ -87,7 +87,7 @@ Logs go to `~/.bade/logs/bade.log`. If there is no display, BADE prints
 +--------------------------------------------------------------------------+
 | File Debug Go Help                                                       |
 | [Open] [Run] [Continue] [Pause] [Step Over] [Step Into] [Step Instr]     |
-|        [Stop]   Args: [............]  [Breakpoint...]                    |
+|        [Step Out] [Stop]   Args: [............]  [Breakpoint...]         |
 +-------------+------------------------------------+-----------------------+
 | Header      |  Disassembly                       |  Registers            |
 | Sections    |                                    |                       |
@@ -119,6 +119,13 @@ disabled; hover over them to see why.
   program, keeping your breakpoints.
 - **Continue, Pause, Step Over, Step Into, Step Instr** (one machine instruction), **Stop**
   (kill the program).
+- **Step Out**: runs until the current function returns, then pauses in the caller, just
+  after the call (GDB's `finish`). The return value is in `rax`. It works from inside library
+  code too: paused in `puts`, one Step Out returns to the line in `main` that called it. A
+  breakpoint hit before the function returns stops there first, so remove a breakpoint inside
+  a recursive function before stepping out of it. In the outermost function (`main`) there is
+  no caller to return to: the status bar says "Already in the outermost function; use
+  Continue" and the program stays paused.
 - **Args**: program arguments for the next Run. Quote arguments with spaces:
   `one "two words" "it's"`.
 - **Breakpoint...**: add a breakpoint by function name, `file:line` or address.
@@ -193,6 +200,7 @@ since the session was saved, you are warned and only `file:line` breakpoints are
 | F10 | Step Over |
 | F11 | Step Into |
 | Shift+F11 | Step Instruction |
+| Shift+F8 | Step Out |
 | F9 | Toggle breakpoint on the selected instruction |
 | Ctrl+B | Add breakpoint... |
 | Ctrl+G | Go to address... |
@@ -208,7 +216,8 @@ since the session was saved, you are warned and only `file:line` breakpoints are
 3. Functions tab: click `factorial`. Click the gutter of its first row.
 4. F5. The program stops at `factorial`; registers and the call stack fill in.
 5. F10, F11, Shift+F11 to step; F8 to continue. Each time the breakpoint is hit again the call
-   stack has one more `factorial` frame.
+   stack has one more `factorial` frame. To leave a call, remove the breakpoint and press
+   Shift+F8 (Step Out): the program pauses in the caller with the result in `rax`.
 6. Click the red dot to remove the breakpoint and press F8: the Output tab shows
    `factorial(6) = 720` and `[Program exited with code 0]`.
 7. Open `crash_null` and press F5: the Crash tab explains the SIGSEGV.

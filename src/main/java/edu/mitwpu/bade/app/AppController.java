@@ -22,6 +22,7 @@ import edu.mitwpu.bade.debug.DebuggerAdapter;
 import edu.mitwpu.bade.debug.DebuggerException;
 import edu.mitwpu.bade.debug.GdbMiDebugger;
 import edu.mitwpu.bade.debug.ProgramInput;
+import edu.mitwpu.bade.debug.StepOut;
 import edu.mitwpu.bade.debug.StopReason;
 
 import java.io.IOException;
@@ -658,6 +659,19 @@ public final class AppController {
         resume("step one instruction", DebuggerAdapter::stepInstruction);
     }
 
+    /**
+     * Step Out (GDB's finish): runs until the current function returns and pauses in the caller.
+     * In the outermost frame the program stays paused and the status bar says to use Continue.
+     */
+    public void stepOut() {
+        resume("step out", d -> {
+            if (!(d instanceof StepOut so)) {
+                throw new DebuggerException("This debugger cannot step out");
+            }
+            so.stepOut();
+        });
+    }
+
     @FunctionalInterface
     private interface DebugAction {
         void run(DebuggerAdapter d) throws DebuggerException;
@@ -686,6 +700,11 @@ public final class AppController {
         }, e -> {
             if (generation.get() == gen || state.session.get() == SessionState.STARTING) {
                 refreshSession();
+            }
+            if (unwrap(e) instanceof StepOut.OutermostFrameException) {
+                LOG.info("Step out refused in the outermost frame");
+                state.status.set(StepOut.OUTERMOST);   // not an error: the program is still paused
+                return;
             }
             reportError("Cannot " + what, e);
         });

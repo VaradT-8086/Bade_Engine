@@ -163,6 +163,16 @@ class DemoSliceTest {
                 "changed registers are marked");
         ui.screenshot("B-deeper");
 
+        // Step Out returns to the calling factorial: one frame fewer (breakpoint removed first,
+        // or the recursive call inside would stop at it).
+        ui.clickGutter(factorial);
+        ui.await("breakpoint removed", () -> !ui.controller.hasBreakpointAt(factorial));
+        int deep = ui.get(() -> ui.state.frames.size());
+        stopAfter("Step Out");
+        assertEquals(deep - 1, (int) ui.get(() -> ui.state.frames.size()), "returned to the caller");
+        assertEquals("factorial", ui.get(() -> ui.state.currentResolved.get().function()));
+        ui.screenshot("B-step-out");
+
         ui.press("Stop");
         ui.awaitSession(SessionState.EXITED);
     }

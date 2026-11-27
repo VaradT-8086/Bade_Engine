@@ -8,6 +8,7 @@ import edu.mitwpu.bade.debug.DebugState;
 import edu.mitwpu.bade.debug.DebuggerAdapter;
 import edu.mitwpu.bade.debug.DebuggerException;
 import edu.mitwpu.bade.debug.ProgramInput;
+import edu.mitwpu.bade.debug.StepOut;
 import edu.mitwpu.bade.debug.StubDebugger;
 
 import java.nio.file.Path;
@@ -20,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** {@link StubDebugger} that records every call, and can inject events. */
-final class RecordingDebugger implements DebuggerAdapter, ProgramInput {
+final class RecordingDebugger implements DebuggerAdapter, ProgramInput, StepOut {
     final StubDebugger stub;
     final List<String> calls = new CopyOnWriteArrayList<>();
     private final List<Consumer<DebugEvent>> listeners = new CopyOnWriteArrayList<>();
@@ -49,6 +50,7 @@ final class RecordingDebugger implements DebuggerAdapter, ProgramInput {
     @Override public void stepOver() throws DebuggerException { calls.add("next"); stub.stepOver(); }
     @Override public void stepInto() throws DebuggerException { calls.add("step"); stub.stepInto(); }
     @Override public void stepInstruction() throws DebuggerException { calls.add("stepi"); stub.stepInstruction(); }
+    @Override public void stepOut() throws DebuggerException { calls.add("finish"); stub.stepOut(); }
     @Override public void interrupt() throws DebuggerException { calls.add("interrupt"); stub.interrupt(); }
     @Override public void kill() throws DebuggerException { calls.add("kill"); stub.kill(); }
     @Override public List<RegisterValue> readRegisters() throws DebuggerException { return stub.readRegisters(); }

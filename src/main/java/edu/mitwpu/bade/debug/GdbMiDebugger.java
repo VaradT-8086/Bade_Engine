@@ -61,7 +61,7 @@ import java.util.regex.Pattern;
  * <p>All addresses this class returns ({@code Stopped.pc}, frame addresses) are runtime
  * addresses. Converting them to static addresses is the controller's job.
  */
-public final class GdbMiDebugger implements DebuggerAdapter, ProgramInput {
+public final class GdbMiDebugger implements DebuggerAdapter, ProgramInput, StepOut {
     private static final Logger LOG = Logger.getLogger(GdbMiDebugger.class.getName());
 
     static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(5);
@@ -451,6 +451,24 @@ public final class GdbMiDebugger implements DebuggerAdapter, ProgramInput {
     public void stepInstruction() throws DebuggerException {
         StateGuard.require(state, StateGuard.STOPPED_ONLY, "step one instruction");
         command("-exec-step-instruction");
+    }
+
+    @Override
+    public void stepOut() throws DebuggerException {
+        StateGuard.require(state, StateGuard.STOPPED_ONLY, "step out");
+        try {
+            command("-exec-finish");
+        } catch (DebuggerException e) {
+            if (isOutermostFrameError(e.getMessage())) {
+                throw new StepOut.OutermostFrameException();
+            }
+            throw e;
+        }
+    }
+
+    /** GDB: {@code "finish" not meaningful in the outermost frame.} */
+    static boolean isOutermostFrameError(String gdbMessage) {
+        return gdbMessage != null && gdbMessage.toLowerCase(java.util.Locale.ROOT).contains("outermost frame");
     }
 
     @Override

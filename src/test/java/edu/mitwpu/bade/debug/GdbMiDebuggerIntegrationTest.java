@@ -238,6 +238,63 @@ class GdbMiDebuggerIntegrationTest {
         assertEquals(DebugState.EXITED, d.state());
     }
 
+    // ---- step out (finish) ----
+
+    @Test
+    void stepOutOfFactorialReturnsTheResultToMain() throws Exception {
+        GdbMiDebugger d = started("factorial");
+        int bp = d.insertBreakpoint("factorial");
+        d.run();
+        DebugEvent.Stopped hit = events.await(DebugEvent.Stopped.class, T);
+        assertEquals(StopReason.BREAKPOINT, hit.reason());
+        assertEquals(List.of("factorial", "main"), d.backtrace(10).stream().map(StackFrame::function).toList());
+        d.removeBreakpoint(bp);   // otherwise the recursive call stops at the breakpoint first
+
+        d.stepOut();
+        events.await(DebugEvent.Running.class, T);
+        DebugEvent.Stopped out = events.await(DebugEvent.Stopped.class, T);
+        assertEquals(StopReason.STEP, out.reason());
+        assertTrue(out.source().orElseThrow().file().endsWith("factorial.c"));
+        assertEquals(12, out.source().orElseThrow().line(), "back on the call line in main");
+        assertEquals("main", d.backtrace(1).get(0).function());
+        assertEquals(720L, register(d, "rax"), "factorial(6) is returned in rax");
+
+        // main is the outermost frame: refused, still paused, and the session keeps working.
+        StepOut.OutermostFrameException e = assertThrows(StepOut.OutermostFrameException.class, d::stepOut);
+        assertEquals(StepOut.OUTERMOST, e.getMessage());
+        assertEquals(DebugState.STOPPED, d.state());
+        assertEquals("main", d.backtrace(1).get(0).function());
+        d.stepOver();
+        assertEquals(StopReason.STEP, events.await(DebugEvent.Stopped.class, T).reason());
+        d.cont();
+        assertEquals(OptionalInt.of(0), events.await(DebugEvent.Exited.class, T).exitCode());
+        assertTrue(events.output().contains("factorial(6) = 720"), events.output());
+    }
+
+    @Test
+    void stepOutOfPutsInLibcReturnsToMain() throws Exception {
+        GdbMiDebugger d = started("infinite_loop");
+        d.insertBreakpoint("puts");
+        d.run();
+        assertEquals(StopReason.BREAKPOINT, events.await(DebugEvent.Stopped.class, T).reason());
+        List<StackFrame> inLibc = d.backtrace(10);
+        assertNotEquals("main", inLibc.get(0).function(), "paused inside puts: " + inLibc);
+        assertEquals("main", inLibc.get(1).function(), inLibc.toString());
+
+        d.stepOut();
+        DebugEvent.Stopped out = events.await(DebugEvent.Stopped.class, T);
+        assertEquals(StopReason.STEP, out.reason());
+        assertEquals("main", d.backtrace(1).get(0).function());
+        assertEquals(inLibc.get(1).address(), out.pc(), "stopped at the return address in main");
+        assertTrue(out.source().orElseThrow().file().endsWith("infinite_loop.c"));
+        d.kill();
+        events.await(DebugEvent.Exited.class, T);
+    }
+
+    private static long register(GdbMiDebugger d, String name) throws DebuggerException {
+        return d.readRegisters().stream().filter(r -> r.name().equals(name)).findFirst().orElseThrow().value();
+    }
+
     // ---- stepping, memory, restart ----
 
     @Test
@@ -477,7 +534,7 @@ class GdbMiDebuggerIntegrationTest {
         assertThrows(DebuggerException.class, () -> d.insertBreakpoint("main"));
         assertNull(d.gdbPid().isPresent() ? "gdb started" : null);
         d.start(Samples.path("hello"), List.of());
-        for (Executable call : List.<Executable>of(d::cont, d::stepOver, d::stepInto, d::stepInstruction,
+        for (Executable call : List.<Executable>of(d::cont, d::stepOver, d::stepInto, d::stepInstruction, d::stepOut,
                 d::interrupt, d::kill, d::readRegisters, () -> d.backtrace(5), () -> d.readMemory(0, 4))) {
             DebuggerException e = assertThrows(DebuggerException.class, call::run);
             assertTrue(e.getMessage().contains("press Run first"), e.getMessage());

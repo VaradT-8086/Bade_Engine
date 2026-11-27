@@ -6,6 +6,7 @@ import edu.mitwpu.bade.binary.ElfHeader;
 import edu.mitwpu.bade.binary.InvalidBinaryException;
 import edu.mitwpu.bade.debug.DebugEvent;
 import edu.mitwpu.bade.debug.StopReason;
+import edu.mitwpu.bade.debug.StepOut;
 import edu.mitwpu.bade.debug.StubDebugger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -199,6 +200,43 @@ class AppControllerTest {
         assertTrue(rip.changed());
         assertFalse(rax.changed());
         assertEquals(2, state.stopCount.get());
+    }
+
+    @Test
+    void stepOutPausesInTheCallerThenRefusesInTheOutermostFrame() {
+        open();
+        c.runOrRestart();
+        assertEquals("helper", state.frames.get(0).function());
+        c.stepOut();
+        assertTrue(dbg().calls.contains("finish"), dbg().calls.toString());
+        assertEquals(SessionState.STOPPED, state.session.get());
+        assertEquals(FakeElfBinary.MAIN, state.frames.get(0).staticAddress());
+        assertEquals("main", state.frames.get(0).function());
+        assertEquals(2, state.stopCount.get());
+
+        c.stepOut();   // main: nothing to return to
+        assertEquals(StepOut.OUTERMOST, state.status.get());
+        assertTrue(errors.isEmpty(), "a status message, not an error dialog: " + errors);
+        assertEquals(SessionState.STOPPED, state.session.get(), "still paused and usable");
+        assertEquals(2, state.stopCount.get());
+        c.stepInstruction();
+        assertEquals(3, state.stopCount.get());
+        c.cont();
+        assertEquals(SessionState.EXITED, state.session.get());
+    }
+
+    @Test
+    void stepOutOnlyWhenPaused() {
+        open();
+        c.stepOut();
+        assertTrue(debuggers.isEmpty(), "nothing started");
+        assertTrue(state.status.get().startsWith("Cannot step out"), state.status.get());
+        c.runOrRestart();
+        c.cont();   // exits
+        int before = dbg().calls.size();
+        c.stepOut();
+        assertEquals(before, dbg().calls.size(), dbg().calls.toString());
+        assertEquals(SessionState.EXITED, state.session.get());
     }
 
     @Test
