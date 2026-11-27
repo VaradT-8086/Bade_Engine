@@ -1,0 +1,15 @@
+# Capstone cs_insn layout, measured 2026-11-27 with build/capstone-layout
+# library: /lib/x86_64-linux-gnu/libcapstone.so.4 (headers /usr/include/capstone/capstone.h)
+# Phase 4 CapstoneLib reads cs_insn fields at exactly these offsets.
+cs_version_major=4
+cs_version_minor=0
+sizeof_cs_insn=240
+offset_id=0
+offset_address=8
+offset_size=16
+offset_bytes=18
+offset_mnemonic=34
+offset_op_str=66
+sizeof_bytes=16
+sizeof_mnemonic=32
+sizeof_op_str=160
