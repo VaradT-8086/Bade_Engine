@@ -17,7 +17,9 @@
         <javafx.version>21.0.5</javafx.version>
         <main.class>edu.mitwpu.bade.app.Launcher</main.class>
         <!-- Unit tests only by default; the integration profile clears this. -->
-        <test.excludedGroups>integration</test.excludedGroups>
+        <test.excludedGroups>integration,demo</test.excludedGroups>
+        <!-- Tags to run; empty = all not excluded. The demo profile sets "demo". -->
+        <test.groups></test.groups>
         <!-- mvn javafx:run -Dbade.stubs=true runs the UI with stub modules -->
         <bade.stubs>false</bade.stubs>
         <!-- mvn javafx:run -Dbade.capstone=off forces the objdump fallback -->
@@ -56,6 +58,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.2.5</version>
                 <configuration>
+                    <groups>${test.groups}</groups>
                     <excludedGroups>${test.excludedGroups}</excludedGroups>
                 </configuration>
             </plugin>
@@ -111,6 +114,14 @@
         <profile>
             <id>integration</id>
             <properties>
+                <test.excludedGroups>demo</test.excludedGroups>
+            </properties>
+        </profile>
+        <profile>
+            <!-- mvn verify -Pdemo: drives the real window through the demo script (needs a display). -->
+            <id>demo</id>
+            <properties>
+                <test.groups>demo</test.groups>
                 <test.excludedGroups></test.excludedGroups>
             </properties>
         </profile>

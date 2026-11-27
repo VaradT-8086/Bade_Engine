@@ -106,7 +106,7 @@ public final class MainWindow {
         right.setDividerPositions(0.55);
 
         SplitPane top = new SplitPane(left, new DisassemblyView(state, controller), right);
-        top.setDividerPositions(0.17, 0.74);
+        top.setDividerPositions(0.19, 0.74);
 
         TabPane bottom = new TabPane();
         bottom.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
@@ -332,12 +332,23 @@ public final class MainWindow {
             return;
         }
         lastDir = f.getParentFile();
+        openChosen(f.toPath());
+    }
+
+    /**
+     * Opens a file as if it was picked in File > Open: while debugging, first asks
+     * "Stop the current debug session?".
+     */
+    public void openChosen(Path file) {
+        if (state.loading.get()) {
+            return;
+        }
         if (state.session.get().isDebugging()
                 && !Dialogs.confirm("Stop the current debug session?",
                 "Opening another file stops the program being debugged.")) {
             return;
         }
-        controller.open(f.toPath());
+        controller.open(file);
     }
 
     /** Opens a file passed on the command line. */

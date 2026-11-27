@@ -73,6 +73,9 @@ final class HeaderView extends ScrollPane {
     private void row(int r, String key, String value) {
         Label k = new Label(key);
         k.setStyle("-fx-font-weight: bold;");
+        k.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);   // keys never shrink to "..."
+        k.setAlignment(javafx.geometry.Pos.TOP_LEFT);
+        javafx.scene.layout.GridPane.setValignment(k, javafx.geometry.VPos.TOP);
         Label v = new Label(value);
         v.setWrapText(true);
         grid.add(k, 0, r);

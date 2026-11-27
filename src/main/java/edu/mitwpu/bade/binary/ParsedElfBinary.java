@@ -27,6 +27,8 @@ final class ParsedElfBinary implements ElfBinary {
     private final ElfHeader header;
     private final List<Section> sections;
     private final List<Symbol> functions;
+    /** Synthesized {@code name@plt} stubs, sorted by address; found by symbolAt, not in functions(). */
+    private final List<Symbol> plt;
     private final Map<String, Symbol> byName;
     private final List<String> warnings;
     private final boolean rel;
@@ -34,13 +36,14 @@ final class ParsedElfBinary implements ElfBinary {
     private volatile LineResolver lineResolver;
 
     ParsedElfBinary(Path path, ByteSource src, ElfHeader header, List<Section> sections,
-                    List<Symbol> functions, Map<String, Symbol> byName, List<String> warnings,
+                    List<Symbol> functions, List<Symbol> plt, Map<String, Symbol> byName, List<String> warnings,
                     Function<ElfBinary, LineResolver> lineResolverFactory) {
         this.path = path;
         this.src = src;
         this.header = header;
         this.sections = List.copyOf(sections);
         this.functions = List.copyOf(functions);
+        this.plt = List.copyOf(plt);
         this.byName = Map.copyOf(byName);
         this.warnings = List.copyOf(warnings);
         this.rel = header.type() == ElfHeader.ET_REL;
@@ -99,6 +102,28 @@ final class ParsedElfBinary implements ElfBinary {
 
     @Override
     public Optional<Symbol> symbolAt(long staticAddress) {
+        Optional<Symbol> f = functionAt(staticAddress);
+        return f.isPresent() ? f : pltStubAt(staticAddress);
+    }
+
+    private Optional<Symbol> pltStubAt(long addr) {
+        int lo = 0;
+        int hi = plt.size() - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            Symbol p = plt.get(mid);
+            if (Long.compareUnsigned(addr, p.address()) < 0) {
+                hi = mid - 1;
+            } else if (covers(p, addr)) {
+                return Optional.of(p);
+            } else {
+                lo = mid + 1;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Symbol> functionAt(long staticAddress) {
         int lo = 0;
         int hi = functions.size() - 1;
         int idx = -1;

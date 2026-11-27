@@ -33,6 +33,8 @@ public final class ElfParser implements BinaryAnalyzer {
     static final int SHDR_SIZE = 64;
     static final int PHDR_SIZE = 56;
     static final int SYM_SIZE = 24;
+    static final int RELA_SIZE = 24;
+    static final int SHT_RELA = 4;
     static final int SHN_XINDEX = 0xFFFF;
     static final int SHN_ABS = 0xFFF1;
     static final int MAX_NAME = 4096;
@@ -186,9 +188,13 @@ public final class ElfParser implements BinaryAnalyzer {
             List<Symbol> nameSource = symtab.isEmpty() ? dynsym : symtab;
 
             List<Symbol> functions = buildFunctions(raw, sections, nameSource, rel, entry);
-            Map<String, Symbol> byName = buildNameIndex(functions, symtab, dynsym);
+            List<Symbol> plt = raw == null ? List.of() : pltStubs(raw, dynsym);
+            Map<String, Symbol> byName = new java.util.HashMap<>(buildNameIndex(functions, symtab, dynsym));
+            for (Symbol p : plt) {
+                byName.putIfAbsent(p.name(), p);
+            }
 
-            return new ParsedElfBinary(file, src, header, sections, functions, byName,
+            return new ParsedElfBinary(file, src, header, sections, functions, plt, byName,
                     warnings, lineResolverFactory);
         }
 
@@ -381,6 +387,66 @@ public final class ElfParser implements BinaryAnalyzer {
                         flags, seg.vaddr(), seg.offset(), size, 0, 0, seg.align(), 0, bad));
                 k++;
             }
+            return out;
+        }
+
+        /**
+         * Names the PLT stubs, as objdump does: entry {@code i} of {@code .rela.plt} belongs to stub
+         * {@code i} of {@code .plt.sec} or, without it, stub {@code i + 1} of {@code .plt} (stub 0
+         * is the resolver). The stub size is the section size divided by the stub count, so nothing
+         * architecture-specific is assumed; layouts that do not divide evenly are left unnamed.
+         * Returns {@code name@plt} symbols sorted by address; they are not in {@code functions()}.
+         */
+        private List<Symbol> pltStubs(Section[] raw, List<Symbol> dynsym) throws InvalidBinaryException {
+            Optional<Section> rela = Optional.empty();
+            Section plt = null;
+            Section pltSec = null;
+            for (Section sec : raw) {
+                switch (sec.name()) {
+                    case ".rela.plt" -> rela = Optional.of(sec);
+                    case ".plt" -> plt = sec;
+                    case ".plt.sec" -> pltSec = sec;
+                    default -> { }
+                }
+            }
+            if (rela.isEmpty() || rela.get().bad() || rela.get().type() != SHT_RELA || dynsym.isEmpty()) {
+                return List.of();
+            }
+            long n = rela.get().size() / RELA_SIZE;
+            if (n == 0 || n > 1_000_000) {
+                return List.of();
+            }
+            Section stubs;
+            long first;
+            if (pltSec != null && !pltSec.bad() && pltSec.size() % n == 0) {
+                stubs = pltSec;
+                first = 0;
+            } else if (plt != null && !plt.bad() && plt.size() % (n + 1) == 0) {
+                stubs = plt;
+                first = 1;
+            } else {
+                return List.of();
+            }
+            long stubSize = stubs.size() / (n + first);
+            if (stubSize < 1 || stubSize > 64) {
+                return List.of();
+            }
+            List<Symbol> out = new ArrayList<>();
+            for (long i = 0; i < n; i++) {
+                long info = src.u64(rela.get().offset() + i * RELA_SIZE + 8, "r_info");
+                long symIndex = info >>> 32;
+                if (symIndex == 0 || symIndex >= dynsym.size()) {
+                    continue;
+                }
+                String name = dynsym.get((int) symIndex).name();
+                if (name.isEmpty() || name.startsWith("<bad-name")) {
+                    continue;
+                }
+                long addr = stubs.addr() + (i + first) * stubSize;
+                out.add(new Symbol(name + "@plt", addr, stubSize, STB_GLOBAL << 4 | Symbol.STT_FUNC, 0,
+                        stubs.index(), List.of()));
+            }
+            out.sort(ParsedElfBinary.BY_ADDRESS);
             return out;
         }
 

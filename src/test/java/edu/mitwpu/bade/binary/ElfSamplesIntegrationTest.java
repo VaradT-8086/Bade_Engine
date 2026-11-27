@@ -84,6 +84,35 @@ class ElfSamplesIntegrationTest {
         }
     }
 
+    /** PLT stubs in .plt / .plt.sec get the same name@plt objdump gives them (.plt.got is not named). */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("samples")
+    void pltStubsMatchObjdump(Path sample) throws Exception {
+        ElfBinary bin = parser.load(sample);
+        Process p = new ProcessBuilder("objdump", "-d", sample.toString()).redirectErrorStream(true).start();
+        String out = new String(p.getInputStream().readAllBytes());
+        p.waitFor();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?m)^([0-9a-f]+) <([^>@]+@plt)>:").matcher(out);
+        int checked = 0;
+        while (m.find()) {
+            long addr = Long.parseLong(m.group(1), 16);
+            String section = bin.sectionAt(addr).map(Section::name).orElse("?");
+            if (section.equals(".plt.got")) {
+                continue;
+            }
+            Optional<Symbol> s = bin.symbolAt(addr);
+            assertEquals(Optional.of(m.group(2)), s.map(Symbol::name), "stub at 0x" + m.group(1));
+            assertEquals(s, bin.symbolAt(addr + 4), "inside the stub");
+            assertEquals(s, bin.symbolByName(m.group(2)));
+            assertFalse(bin.functions().contains(s.get()), "stubs stay out of functions()");
+            checked++;
+        }
+        if (sample.getFileName().toString().equals("factorial")) {
+            assertEquals(1, checked, "printf@plt");
+        }
+    }
+
     @Test
     void sampleSpecificExpectations() throws Exception {
         ElfBinary hello = parser.load(Samples.path("hello"));
