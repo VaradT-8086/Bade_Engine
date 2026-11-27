@@ -1,0 +1,33 @@
+(gdb) 
+(gdb)
+hello world
+
+x=5 is not a record
+Enter a number: *stopped,reason="breakpoint-hit",bkptno="1",frame={addr="0x0000555555555159",func="factorial",args=[],file="factorial.c",line="5"},thread-id="1"
+partial line~"console text after program output\n"
+~"tab\there, quote \"q\", backslash \\\\, newline\n"
+~"octal \303\251 is e-acute, \101 is A, cr\r"
+@"target output\n"
+&"log text\n"
+42^done
+43^done,value="0x1183 <main>"
+44^done,empty={},list=[],nested={a={b={c="d"}},l=[{x="1"},{x="2"}]}
+45^done,stack=[frame={level="0",addr="0x1"},frame={level="1",addr="0x2"}]
+46^done,names=["rax","rbx",""]
+47^error,msg="No symbol \"nosuch\" in current context."
+48^running
+49^connected
+50^exit
+*running,thread-id="all"
+=thread-group-exited,id="i1",exit-code="02"
++download,{section=".text",section-size="1024"}
+^done
+51^done,a=
+52^done,a="unterminated
+53^done,a={b="c"
+54^done,a=[1,2]
+55^bogus
+*stopped,reason="x"trailing
+99999999999999999999999^done
+~"bad escape at end\
+^done,"no-name"

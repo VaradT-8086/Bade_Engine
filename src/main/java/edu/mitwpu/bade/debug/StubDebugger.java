@@ -183,18 +183,6 @@ public final class StubDebugger implements DebuggerAdapter {
     }
 
     private void require(String action, EnumSet<DebugState> allowed) throws DebuggerException {
-        DebugState s = state;
-        if (allowed.contains(s)) {
-            return;
-        }
-        String msg = switch (s) {
-            case NOT_STARTED -> "No program is loaded in the debugger yet";
-            case READY -> "The program is not running; press Run first";
-            case RUNNING -> "The program is running; press Pause first";
-            case STOPPED -> "The program is already running (stopped); use Restart instead";
-            case EXITED -> "The program has exited; press Run to start it again";
-            case DEAD -> "The debugger is no longer available; restart the debugger";
-        };
-        throw new DebuggerException("Cannot " + action + ": " + msg);
+        StateGuard.require(state, allowed, action);
     }
 }
