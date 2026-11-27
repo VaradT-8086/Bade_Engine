@@ -13,8 +13,12 @@ import edu.mitwpu.bade.arch.Instruction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -31,11 +35,15 @@ public final class CapstoneDisassembler implements Disassembler {
             "Capstone library not found. Install it with: sudo apt install libcapstone-dev";
     /** Maximum instructions per cs_disasm call, which bounds native memory per call. */
     static final int BATCH = 4096;
-    private static final String[] LIBRARY_NAMES = {"capstone", "libcapstone.so.5", "libcapstone.so.4"};
+    /** System property naming the library to load instead of the defaults (name or absolute path). */
+    public static final String LIBRARY_PROPERTY = "bade.capstone.lib";
+    private static final List<String> DEFAULT_LIBRARY_NAMES =
+            List.of("capstone", "libcapstone.so.5", "libcapstone.so.4");
 
-    private static CapstoneLib library;
-    private static DisassemblerUnavailableException loadFailure;
-    private static volatile boolean layoutVerified;
+    /** Loaded libraries and load failures, keyed by the list of names tried. */
+    private static final Map<List<String>, CapstoneLib> LIBRARIES = new HashMap<>();
+    private static final Map<List<String>, DisassemblerUnavailableException> LOAD_FAILURES = new HashMap<>();
+    private static final Set<List<String>> VERIFIED = ConcurrentHashMap.newKeySet();
 
     private final CapstoneLib cs;
     private final CapstoneLayout layout;
@@ -57,7 +65,8 @@ public final class CapstoneDisassembler implements Disassembler {
 
     /** {@code skipData=false} exists so tests can exercise the manual ".byte" fallback. */
     static CapstoneDisassembler open(boolean skipData) throws DisassemblerUnavailableException {
-        CapstoneLib cs = library();
+        List<String> names = libraryNames();
+        CapstoneLib cs = library(names);
         IntByReference major = new IntByReference();
         IntByReference minor = new IntByReference();
         cs.cs_version(major, minor);
@@ -76,9 +85,9 @@ public final class CapstoneDisassembler implements Disassembler {
             if (skipData) {
                 d.option(CapstoneLib.CS_OPT_SKIPDATA, CapstoneLib.CS_OPT_ON);
             }
-            if (!layoutVerified) {
+            if (!VERIFIED.contains(names)) {
                 d.verifyLayout();
-                layoutVerified = true;
+                VERIFIED.add(names);
             }
         } catch (DisassemblerUnavailableException | RuntimeException e) {
             d.close();
@@ -87,25 +96,35 @@ public final class CapstoneDisassembler implements Disassembler {
         return d;
     }
 
-    private static synchronized CapstoneLib library() throws DisassemblerUnavailableException {
-        if (library != null) {
-            return library;
+    /** The names to try: the {@value #LIBRARY_PROPERTY} property if set, else the defaults. */
+    static List<String> libraryNames() {
+        String override = System.getProperty(LIBRARY_PROPERTY);
+        return override == null || override.isBlank() ? DEFAULT_LIBRARY_NAMES : List.of(override.strip());
+    }
+
+    private static synchronized CapstoneLib library(List<String> names) throws DisassemblerUnavailableException {
+        CapstoneLib loaded = LIBRARIES.get(names);
+        if (loaded != null) {
+            return loaded;
         }
-        if (loadFailure != null) {
-            throw loadFailure;
+        DisassemblerUnavailableException failed = LOAD_FAILURES.get(names);
+        if (failed != null) {
+            throw failed;
         }
         LinkageError last = null;
-        for (String name : LIBRARY_NAMES) {
+        for (String name : names) {
             try {
-                library = Native.load(name, CapstoneLib.class);
-                return library;
+                CapstoneLib lib = Native.load(name, CapstoneLib.class);
+                LIBRARIES.put(names, lib);
+                return lib;
             } catch (LinkageError e) {   // UnsatisfiedLinkError, or JNA's own native part missing
                 last = e;
             }
         }
-        LOG.log(Level.WARNING, "libcapstone could not be loaded", last);
-        loadFailure = new DisassemblerUnavailableException(INSTALL_HINT, last);
-        throw loadFailure;
+        LOG.log(Level.WARNING, "libcapstone could not be loaded (tried " + names + ")", last);
+        DisassemblerUnavailableException e = new DisassemblerUnavailableException(INSTALL_HINT, last);
+        LOAD_FAILURES.put(names, e);
+        throw e;
     }
 
     private void option(int type, long value) throws DisassemblerUnavailableException {
