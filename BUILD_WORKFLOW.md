@@ -305,8 +305,9 @@ Constants: `CS_ARCH_X86 = 3`, `CS_MODE_64 = 8`, `CS_OPT_SYNTAX = 1`, `CS_OPT_SYN
 
 - Start `gdb --interpreter=mi3 --quiet --nx --nh` with `ProcessBuilder` (fall back to `mi2` if GDB rejects `mi3`). Merge nothing: read stdout and stderr on separate daemon threads.
 - If the executable is not found (`IOException` from `start()`), throw `GdbNotFoundException("GDB not found. Install it with: sudo apt install gdb")`.
-- Setup, in order, each checked for `^done`: `-gdb-set confirm off`, `-gdb-set pagination off`, `-gdb-set disable-randomization on`, `-gdb-set startup-with-shell on`, `-file-exec-and-symbols "<escaped path>"`, then `-exec-arguments <args> < /dev/null` (stdin from `/dev/null` by default, so programs that read input do not hang; see 5.5).
-- Quote paths and arguments for MI: wrap in double quotes and escape `\` and `"`. Paths with spaces must work (test it).
+- Setup, in order, each checked for `^done`: `-gdb-set confirm off`, `-gdb-set pagination off`, `-gdb-set mi-async on` (without it GDB does not read `-exec-interrupt` or any other command while the program runs), `-gdb-set debuginfod enabled off` (an `^error` here is logged and ignored, since older GDBs lack the setting), `-gdb-set disable-randomization on`, `-gdb-set startup-with-shell on`, `-file-exec-and-symbols "<escaped path>"`, then `-exec-arguments <args> < /dev/null` (stdin from `/dev/null` by default, so programs that read input do not hang; see 5.5).
+- Quote paths for MI: wrap in double quotes and escape `\` and `"`. Paths with spaces must work (test it).
+- Quote program arguments for the shell, not MI: `-exec-arguments` passes its raw text to `/bin/sh` (startup-with-shell), so wrap each argument in single quotes and write a `'` inside it as `'\''`.
 - Register a JVM shutdown hook and `close()` logic that sends `-gdb-exit`, waits 1 second, then `destroy()`, waits 1 second, then `destroyForcibly()`. No GDB or inferior process may outlive the app.
 
 ### 5.2 MI protocol
