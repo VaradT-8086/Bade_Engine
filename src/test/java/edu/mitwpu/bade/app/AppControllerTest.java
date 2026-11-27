@@ -353,6 +353,29 @@ class AppControllerTest {
     }
 
     @Test
+    void programInputIsWrittenToATempFileForEachRun() {
+        open();
+        state.programInput.set("42\nsecond line\n");
+        c.runOrRestart();
+        assertEquals(List.of("42\nsecond line\n"), dbg().stdinContents);
+        Path file = dbg().stub.stdin().orElseThrow();
+
+        state.programInput.set("");
+        c.runOrRestart();   // restart: the next run reads /dev/null and the old file is deleted
+        assertEquals(List.of("42\nsecond line\n", ""), dbg().stdinContents);
+        assertTrue(dbg().stub.stdin().isEmpty());
+        assertFalse(java.nio.file.Files.exists(file));
+        List<String> calls = dbg().calls;
+        assertTrue(calls.lastIndexOf("stdin false") < calls.lastIndexOf("run"), calls.toString());
+
+        state.programInput.set("7");
+        c.runOrRestart();
+        Path last = dbg().stub.stdin().orElseThrow();
+        c.shutdown();
+        assertFalse(java.nio.file.Files.exists(last), "deleted on shutdown");
+    }
+
+    @Test
     void pauseIsOnlySentWhileRunning() {
         open();
         c.runOrRestart();

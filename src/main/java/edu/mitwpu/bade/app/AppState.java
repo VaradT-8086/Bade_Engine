@@ -67,6 +67,8 @@ public final class AppState {
     public final IntegerProperty stopCount = new SimpleIntegerProperty();
     public final OutputBuffer output = new OutputBuffer();
     public final StringProperty programArguments = new SimpleStringProperty("");
+    /** Text the program reads as stdin on the next Run (written to a temp file); empty = /dev/null. */
+    public final StringProperty programInput = new SimpleStringProperty("");
 
     // Source files
     /** Directories the user chose with "Locate file..."; remembered for the app session. */

@@ -42,6 +42,7 @@ Each row lists what to do and what you should see. Tick the box when it passes.
 
 - [ ] **Arguments.** Open `args`, type `one "two words" "it's"` in Args, F5. Output shows `argv[1]=[one]`, `argv[2]=[two words]`, `argv[3]=[it's]`.
 - [ ] **Program reading stdin.** Open `reads_stdin`, F5: it does not hang (stdin is /dev/null) and exits.
+- [ ] **Program input.** Open `reads_stdin`, type `42` in the bottom **Input** tab, F5: Output shows "You entered 42" and exit code 0. Clear the Input tab, F5 again: "No input (EOF)", exit code 2.
 - [ ] **Deep stack.** Open `stack_overflow`, F5: Crash tab shows SIGSEGV; Call Stack shows 200 frames and "Showing the first 200 frames; the stack is deeper".
 - [ ] **Chatty output.** A program printing 1 MB keeps the UI responsive; the Output pane holds the last 10,000 lines.
 - [ ] **Shared library / object file.** Open `lib.so` and `hello.o`: the status bar explains why it cannot run; debug buttons disabled.

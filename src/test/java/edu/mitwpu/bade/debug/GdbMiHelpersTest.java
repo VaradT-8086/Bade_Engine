@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Test;
 
 import edu.mitwpu.bade.arch.x86.X86_64Backend;
 
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -19,6 +21,14 @@ class GdbMiHelpersTest {
                 GdbMiDebugger.shellArguments(List.of("a b", "q\"x", "it's", "$HOME")));
         assertEquals("", GdbMiDebugger.shellArguments(List.of()));
         assertEquals("''", GdbMiDebugger.shellArguments(List.of("")));
+    }
+
+    @Test
+    void execArgumentsRedirectStdin() {
+        assertEquals("< /dev/null", GdbMiDebugger.execArguments(List.of(), Optional.empty()));
+        assertEquals("'a b' < /dev/null", GdbMiDebugger.execArguments(List.of("a b"), Optional.empty()));
+        assertEquals("'x' < '/tmp/in put'\\''s.txt'",
+                GdbMiDebugger.execArguments(List.of("x"), Optional.of(Path.of("/tmp/in put's.txt"))));
     }
 
     @Test

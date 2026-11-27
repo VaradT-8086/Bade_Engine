@@ -7,16 +7,20 @@ import edu.mitwpu.bade.debug.DebugEvent;
 import edu.mitwpu.bade.debug.DebugState;
 import edu.mitwpu.bade.debug.DebuggerAdapter;
 import edu.mitwpu.bade.debug.DebuggerException;
+import edu.mitwpu.bade.debug.ProgramInput;
 import edu.mitwpu.bade.debug.StubDebugger;
 
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** {@link StubDebugger} that records every call, and can inject events. */
-final class RecordingDebugger implements DebuggerAdapter {
+final class RecordingDebugger implements DebuggerAdapter, ProgramInput {
     final StubDebugger stub;
     final List<String> calls = new CopyOnWriteArrayList<>();
     private final List<Consumer<DebugEvent>> listeners = new CopyOnWriteArrayList<>();
@@ -57,6 +61,20 @@ final class RecordingDebugger implements DebuggerAdapter {
     public void addListener(Consumer<DebugEvent> listener) {
         listeners.add(listener);
         stub.addListener(listener);
+    }
+
+    /** Contents of the stdin file at each run (read immediately, since the controller may delete it later); "" = /dev/null. */
+    final List<String> stdinContents = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void setStdin(Optional<Path> file) throws DebuggerException {
+        calls.add("stdin " + file.isPresent());
+        try {
+            stdinContents.add(file.isPresent() ? Files.readString(file.get()) : "");
+        } catch (IOException e) {
+            throw new DebuggerException("cannot read " + file.get());
+        }
+        stub.setStdin(file);
     }
 
     @Override public void close() { calls.add("close"); stub.close(); }

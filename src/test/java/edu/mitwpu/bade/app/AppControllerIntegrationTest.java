@@ -156,6 +156,22 @@ class AppControllerIntegrationTest {
     }
 
     @Test
+    void programInputReachesStdin() throws Exception {
+        open("reads_stdin");
+        act(() -> state.programInput.set("42\n"));
+        act(c::runOrRestart);
+        awaitSession(SessionState.EXITED);
+        assertTrue(onUi(() -> state.output.text()).contains("You entered 42"));
+        assertTrue(onUi(() -> state.output.text()).contains("[Program exited with code 0]"));
+
+        act(() -> state.programInput.set(""));
+        act(c::runOrRestart);
+        await("second exit", () -> state.output.text().contains("[Program exited with code 2]"));
+        assertTrue(onUi(() -> state.output.text()).contains("No input (EOF)"));
+        assertTrue(errors.isEmpty(), errors.toString());
+    }
+
+    @Test
     void crashProducesAReport() throws Exception {
         ElfBinary b = open("crash_null");
         act(c::runOrRestart);

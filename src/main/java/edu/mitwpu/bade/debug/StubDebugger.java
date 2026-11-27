@@ -21,7 +21,7 @@ import java.util.logging.Logger;
  * In-memory debugger with fixed data, for building the UI without GDB.
  * Follows the same state rules as the real adapter. Events are delivered synchronously.
  */
-public final class StubDebugger implements DebuggerAdapter {
+public final class StubDebugger implements DebuggerAdapter, ProgramInput {
     private static final Logger LOG = Logger.getLogger(StubDebugger.class.getName());
     public static final long STUB_LOAD_BASE = 0x555555554000L;
     private static final long STUB_PC = STUB_LOAD_BASE + 0x1139;
@@ -33,6 +33,7 @@ public final class StubDebugger implements DebuggerAdapter {
     private int nextBreakpoint = 1;
     private final List<Integer> breakpoints = new ArrayList<>();
     private long pc = STUB_PC;
+    private volatile Optional<Path> stdin = Optional.empty();
 
     public StubDebugger(ArchBackend backend) {
         this.backend = backend;
@@ -42,6 +43,16 @@ public final class StubDebugger implements DebuggerAdapter {
     public synchronized void start(Path binary, List<String> args) throws DebuggerException {
         require("start", EnumSet.of(DebugState.NOT_STARTED));
         state = DebugState.READY;
+    }
+
+    @Override
+    public void setStdin(Optional<Path> file) {
+        stdin = file == null ? Optional.empty() : file;
+    }
+
+    /** The stdin file given by {@link #setStdin}, for tests. */
+    public Optional<Path> stdin() {
+        return stdin;
     }
 
     @Override

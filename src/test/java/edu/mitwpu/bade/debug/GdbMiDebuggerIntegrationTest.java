@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -119,6 +120,24 @@ class GdbMiDebuggerIntegrationTest {
         d.run();
         assertEquals(OptionalInt.of(2), events.await(DebugEvent.Exited.class, T).exitCode());
         assertTrue(events.output().contains("No input (EOF)"), events.output());
+    }
+
+    @Test
+    void programInputFileIsStdinOnTheNextRun() throws Exception {
+        Path input = tmp.resolve("input with space.txt");
+        Files.writeString(input, "42\n");
+        GdbMiDebugger d = started("reads_stdin");
+        d.setStdin(Optional.of(input));
+        d.run();
+        assertEquals(OptionalInt.of(0), events.await(DebugEvent.Exited.class, T).exitCode());
+        assertTrue(events.output().contains("You entered 42"), events.output());
+
+        d.setStdin(Optional.empty());   // back to /dev/null on the next run
+        d.run();
+        assertEquals(OptionalInt.of(2), events.await(DebugEvent.Exited.class, T).exitCode());
+        assertTrue(events.output().contains("No input (EOF)"), events.output());
+
+        assertThrows(DebuggerException.class, () -> d.setStdin(Optional.of(tmp.resolve("missing.txt"))));
     }
 
     // ---- signals ----

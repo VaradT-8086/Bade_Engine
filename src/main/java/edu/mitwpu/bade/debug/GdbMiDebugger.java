@@ -61,7 +61,7 @@ import java.util.regex.Pattern;
  * <p>All addresses this class returns ({@code Stopped.pc}, frame addresses) are runtime
  * addresses. Converting them to static addresses is the controller's job.
  */
-public final class GdbMiDebugger implements DebuggerAdapter {
+public final class GdbMiDebugger implements DebuggerAdapter, ProgramInput {
     private static final Logger LOG = Logger.getLogger(GdbMiDebugger.class.getName());
 
     static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(5);
@@ -111,6 +111,11 @@ public final class GdbMiDebugger implements DebuggerAdapter {
     private volatile boolean runnable = true;
     private volatile boolean pie = true;
     private volatile OptionalLong staticMain = OptionalLong.empty();
+    private volatile List<String> arguments = List.of();
+    /** Stdin for the next run; empty = /dev/null. */
+    private volatile Optional<Path> stdin = Optional.empty();
+    /** The -exec-arguments text GDB currently has. */
+    private volatile String sentArguments;
     private List<String> registerNames;
 
     // About the current run
@@ -165,6 +170,7 @@ public final class GdbMiDebugger implements DebuggerAdapter {
             }
             inspect(file);
             this.binary = file;
+            this.arguments = arguments;
             try {
                 launch("mi3");
                 try {
@@ -255,7 +261,7 @@ public final class GdbMiDebugger implements DebuggerAdapter {
         command("-gdb-set disable-randomization on");
         command("-gdb-set startup-with-shell on");
         command("-file-exec-and-symbols " + miQuote(file.toString()), FILE_TIMEOUT);
-        command("-exec-arguments " + shellArguments(args) + " < /dev/null");
+        sendArguments();
         if (staticMain.isEmpty()) {
             try {
                 staticMain = firstHex(command("-data-evaluate-expression &main").results().string("value"));
@@ -263,6 +269,34 @@ public final class GdbMiDebugger implements DebuggerAdapter {
                 LOG.fine("No main symbol: " + e.getMessage());
             }
         }
+    }
+
+    /** {@code -exec-arguments} with the program arguments and the stdin redirection, if it changed. */
+    private void sendArguments() throws DebuggerException {
+        String text = execArguments(arguments, stdin);
+        if (!text.equals(sentArguments)) {
+            command("-exec-arguments " + text);
+            sentArguments = text;
+        }
+    }
+
+    /** The arguments followed by {@code < file} ({@code /dev/null} when there is no input file). */
+    static String execArguments(List<String> args, Optional<Path> stdin) {
+        String quoted = shellArguments(args);
+        String in = stdin.map(p -> shellArguments(List.of(p.toString()))).orElse("/dev/null");
+        return (quoted.isEmpty() ? "" : quoted + " ") + "< " + in;
+    }
+
+    @Override
+    public void setStdin(Optional<Path> file) throws DebuggerException {
+        Optional<Path> f = file == null ? Optional.empty() : file.map(p -> p.toAbsolutePath().normalize());
+        if (f.isPresent()) {
+            checkNoLineBreaks(f.get().toString(), "File names");
+            if (!Files.isReadable(f.get())) {
+                throw new DebuggerException("Cannot read the program input file " + f.get());
+            }
+        }
+        stdin = f;
     }
 
     /** MI C-string quoting: wrap in double quotes, escape backslash and double quote. */
@@ -391,6 +425,7 @@ public final class GdbMiDebugger implements DebuggerAdapter {
         needLoadBase = true;
         loadBase = OptionalLong.empty();
         inferiorPid = -1;
+        sendArguments();
         command("-exec-run");
     }
 

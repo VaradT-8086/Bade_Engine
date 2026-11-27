@@ -113,7 +113,8 @@ public final class MainWindow {
         Tab crash = new Tab("Crash", new CrashView(state, controller));
         Tab output = new Tab("Output", new OutputView(state));
         bottom.getTabs().addAll(new Tab("Source", new SourceView(state, controller)),
-                new Tab("Hex", new HexView(state, controller)), output, crash);
+                new Tab("Hex", new HexView(state, controller)), output,
+                new Tab("Input", new ProgramInputView(state)), crash);
         state.crash.addListener((o, a, c) -> {
             if (c != null) {
                 bottom.getSelectionModel().select(crash);

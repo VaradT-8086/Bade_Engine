@@ -21,6 +21,7 @@ import edu.mitwpu.bade.debug.DebugState;
 import edu.mitwpu.bade.debug.DebuggerAdapter;
 import edu.mitwpu.bade.debug.DebuggerException;
 import edu.mitwpu.bade.debug.GdbMiDebugger;
+import edu.mitwpu.bade.debug.ProgramInput;
 import edu.mitwpu.bade.debug.StopReason;
 
 import java.io.IOException;
@@ -94,6 +95,9 @@ public final class AppController {
 
     // The debugger
     private final Object debuggerLock = new Object();
+    private final Object inputLock = new Object();
+    /** The temp file holding the Program input of the current run, or null. */
+    private Path stdinFile;
     private volatile DebuggerAdapter debugger;
     private volatile List<String> debuggerArgs = List.of();
     private volatile boolean loadBaseKnown;
@@ -523,6 +527,51 @@ public final class AppController {
         }
     }
 
+    /**
+     * Writes the Program input text to a new temp file (owner-only permissions) and makes it the
+     * program's stdin for this run; empty text means /dev/null. The previous run's file is deleted.
+     * Background thread.
+     */
+    private void applyInput(DebuggerAdapter d, String text) throws DebuggerException {
+        if (!(d instanceof ProgramInput pi)) {
+            if (!text.isEmpty()) {
+                LOG.warning("This debugger cannot redirect stdin; the program input is ignored");
+            }
+            return;
+        }
+        Path file = null;
+        if (!text.isEmpty()) {
+            try {
+                file = Files.createTempFile("bade-stdin-", ".txt");
+                file.toFile().deleteOnExit();
+                Files.writeString(file, text, StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                deleteQuietly(file);
+                throw new DebuggerException("Cannot write the program input to a temporary file: " + e.getMessage(), e);
+            }
+        }
+        Path old;
+        synchronized (inputLock) {
+            old = stdinFile;
+            stdinFile = file;
+        }
+        pi.setStdin(Optional.ofNullable(file));
+        if (old != null && !old.equals(file)) {
+            deleteQuietly(old);
+        }
+    }
+
+    private static void deleteQuietly(Path p) {
+        if (p == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(p);
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Could not delete " + p, e);
+        }
+    }
+
     private void closeDebugger() {
         DebuggerAdapter d;
         synchronized (debuggerLock) {
@@ -558,6 +607,7 @@ public final class AppController {
             errors.error("Program arguments", e.getMessage(), null);
             return;
         }
+        String input = state.programInput.get() == null ? "" : state.programInput.get();
         long gen = generation.incrementAndGet();
         state.session.set(SessionState.STARTING);
         state.crash.set(null);
@@ -575,6 +625,7 @@ public final class AppController {
                     restarting = false;
                 }
             }
+            applyInput(d, input);
             syncBreakpoints(d);
             d.run();
             return d;
@@ -1232,6 +1283,10 @@ public final class AppController {
             closeDebugger();
         } finally {
             bg.shutdown();
+            synchronized (inputLock) {
+                deleteQuietly(stdinFile);
+                stdinFile = null;
+            }
         }
     }
 
