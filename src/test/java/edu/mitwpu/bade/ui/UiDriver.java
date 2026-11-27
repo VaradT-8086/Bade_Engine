@@ -192,7 +192,7 @@ final class UiDriver {
         List<Node> nodes = n instanceof Parent p ? all(p) : List.of(n);
         for (Node x : nodes) {
             String t = x instanceof Labeled l ? l.getText()
-                    : x instanceof Text tx ? tx.getText()
+                    : x instanceof Text tx && !(tx.getParent() instanceof Labeled) ? tx.getText()
                     : x instanceof TextInputControl ti ? ti.getText() : null;
             if (t != null && !t.isEmpty()) {
                 sb.append(t).append('\n');

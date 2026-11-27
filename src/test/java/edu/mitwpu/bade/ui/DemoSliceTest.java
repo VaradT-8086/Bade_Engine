@@ -152,4 +152,53 @@ class DemoSliceTest {
         ui.press("Stop");
         ui.awaitSession(SessionState.EXITED);
     }
+
+    // ------------------------------------------------------------------ Checkpoint C
+
+    @Test
+    @Order(3)
+    void checkpointC_sourceCrashAndPause() throws Exception {
+        // Source line for the current address
+        ui.open(Samples.path("factorial"));
+        ui.clickFunction("factorial");
+        ui.selectTab("Source");
+        ui.await("source shown", () -> {
+            String t = UiDriver.allText(ui.tab("Source").getContent());
+            return t.contains("factorial.c:4");
+        });
+
+        // crash_null: Run lands on the Crash tab
+        ui.open(Samples.path("crash_null"));
+        ElfBinary b = ui.get(() -> ui.state.binary.get());
+        ui.press("Run");
+        ui.await("crash report", () -> ui.state.crash.get() != null);
+        ui.await("Crash tab selected", () -> ui.tabPaneWith("Crash").getSelectionModel().getSelectedItem().getText().equals("Crash"));
+        String crash = ui.tabText("Crash");
+        assertTrue(crash.contains("SIGSEGV"), crash);
+        assertTrue(crash.contains("In crash"), crash);
+        assertTrue(crash.contains("mov dword ptr [rax], 0x2a"), crash);
+        assertTrue(crash.matches("(?s).*Source: .*crash_null\\.c:5.*"), crash);
+        assertTrue(ui.get(() -> ui.state.crash.get().backtrace().size()) >= 2);
+        long crashFn = b.symbolByName("crash").orElseThrow().address();
+        assertEquals(crashFn, (long) ui.get(() -> b.symbolAt(ui.state.pc.get()).orElseThrow().address()));
+        assertTrue(ui.highlightedPcRow().isPresent(), "faulting instruction highlighted");
+        ui.screenshot("C-crash");
+
+        // infinite_loop: Pause (opening it while the crash is paused asks first)
+        ui.open(Samples.path("infinite_loop"));
+        ui.press("Run");
+        ui.awaitSession(SessionState.RUNNING);
+        assertTrue(ui.enabled("Pause"));
+        assertFalse(ui.enabled("Step Over"));
+        Thread.sleep(500);
+        long t0 = System.nanoTime();
+        ui.press("Pause");
+        ui.awaitSession(SessionState.STOPPED);
+        assertTrue(System.nanoTime() - t0 < java.util.concurrent.TimeUnit.SECONDS.toNanos(2), "paused within 2 s");
+        assertTrue(ui.statusBar().contains("main"), ui.statusBar());
+        assertEquals("Source", ui.selectedTab("Crash"), "an old crash does not stay on screen");
+        ui.screenshot("C-paused-loop");
+        ui.press("Stop");
+        ui.awaitSession(SessionState.EXITED);
+    }
 }

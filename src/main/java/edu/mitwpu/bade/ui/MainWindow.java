@@ -112,12 +112,18 @@ public final class MainWindow {
         bottom.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         Tab crash = new Tab("Crash", new CrashView(state, controller));
         Tab output = new Tab("Output", new OutputView(state));
-        bottom.getTabs().addAll(new Tab("Source", new SourceView(state, controller)),
+        Tab source = new Tab("Source", new SourceView(state, controller));
+        bottom.getTabs().addAll(source,
                 new Tab("Hex", new HexView(state, controller)), output,
                 new Tab("Input", new ProgramInputView(state)), crash);
         state.crash.addListener((o, a, c) -> {
             if (c != null) {
                 bottom.getSelectionModel().select(crash);
+            }
+        });
+        state.binary.addListener((o, a, b) -> {
+            if (bottom.getSelectionModel().getSelectedItem() == crash) {
+                bottom.getSelectionModel().select(source);   // the old crash is gone with the old file
             }
         });
         state.session.addListener((o, a, s) -> {
