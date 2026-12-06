@@ -1,6 +1,6 @@
 # BUILD_WORKFLOW.md: Interactive Binary Analysis and Debugging Environment
 
-The full design rationale is in the team's design doc. This file is self-contained: everything you need to build is here.
+
 
 ---
 
