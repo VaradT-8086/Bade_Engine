@@ -8,6 +8,24 @@ a Crash tab explains the signal and shows the faulting instruction and backtrace
 written in Java 17 with JavaFX; the interfaces are architecture-neutral, and x86-64 is the
 backend that ships.
 
+## Demo
+
+![BADE walkthrough: ELF header, disassembly, breakpoints, stepping through recursion, crash analysis](docs/images/bade-demo.gif)
+
+*An 18-second walkthrough recorded from the real window by `mvn verify -Pdemo`.
+[Download the MP4](docs/images/bade-demo.mp4).*
+
+## Screenshots
+
+| | |
+|:---:|:---:|
+| ![ELF header view](docs/images/elf-header.png) | ![Function disassembly](docs/images/disassembly.png) |
+| **ELF header:** type, machine, entry point, PIE, section and function counts | **Disassembly:** Capstone output with bytes, operands and resolved call targets |
+| ![Paused at a breakpoint](docs/images/breakpoint.png) | ![Call stack during recursion](docs/images/recursion-stack.png) |
+| **Breakpoints:** paused in `factorial`, with registers, call stack and source line in sync | **Stepping:** recursion three frames deep, with changed registers highlighted in red |
+| ![Crash tab after SIGSEGV](docs/images/crash-analysis.png) | ![Debugging hand-written assembly](docs/images/assembly-debugging.png) |
+| **Crash analysis:** SIGSEGV explained, with the faulting instruction and backtrace | **Assembly:** a non-PIE NASM program stepped instruction by instruction |
+
 ## Quick start
 
 ```sh
