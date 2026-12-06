@@ -48,11 +48,4 @@ keyboard shortcuts and the known limitations.
 Build plan and rules: [BUILD_WORKFLOW.md](BUILD_WORKFLOW.md). Manual checks:
 [docs/manual-test.md](docs/manual-test.md).
 
-## Module owners
 
-| Module | Owner |
-|---|---|
-| M1 Binary Analysis Engine | Aryan Chahar |
-| M2 Architecture and Disassembly | Varad Thube |
-| M3 Debugger Adapter | Aryan Iyengar |
-| M4 UI and Application Core | Shree Raja |
