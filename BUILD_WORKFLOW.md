@@ -1,7 +1,5 @@
 # BUILD_WORKFLOW.md: Interactive Binary Analysis and Debugging Environment
 
-**Instructions for Claude Code.** Build this project in this folder, phase by phase, in the order below. Each phase ends with a **Gate**: commands that must pass before you start the next phase. Commit after every gate passes. If a gate fails and you cannot fix it in a reasonable number of attempts, stop and report what fails, with the output. Do not skip, disable or weaken a test to make a gate pass.
-
 The full design rationale is in the team's design doc. This file is self-contained: everything you need to build is here.
 
 ---
